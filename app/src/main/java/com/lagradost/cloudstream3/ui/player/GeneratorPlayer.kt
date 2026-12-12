@@ -115,6 +115,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showDialog
+import com.lagradost.cloudstream3.utils.SubtitleHelper.fromLanguageToTagIETF
 import com.lagradost.cloudstream3.utils.SubtitleHelper.fromTagToEnglishLanguageName
 import com.lagradost.cloudstream3.utils.SubtitleHelper.fromTagToLanguageName
 import com.lagradost.cloudstream3.utils.SubtitleHelper.languages
@@ -233,8 +234,23 @@ class GeneratorPlayer : FullScreenPlayer() {
             tracks.allVideoTracks.size > 1 || tracks.allAudioTracks.size > 1
         // Only set the preferred language if it is available.
         // Otherwise, it may give some users audio track init failed!
-        if (tracks.allAudioTracks.any { it.language == preferredAudioTrackLanguage }) {
-            player.setPreferredAudioTrack(preferredAudioTrackLanguage)
+        val preferredLanguage = preferredAudioTrackLanguage
+        if (!preferredLanguage.isNullOrBlank() && tracks.allAudioTracks.any { track ->
+                val normalizedTrackLanguage =
+                    fromTagToEnglishLanguageName(track.language)
+                        ?.let { fromLanguageToTagIETF(it) }
+                        ?: fromLanguageToTagIETF(track.language)
+                val samePrimaryLanguage = normalizedTrackLanguage
+                    ?.substringBefore('-')
+                    ?.equals(preferredLanguage.substringBefore('-'), ignoreCase = true) == true
+                track.language.equals(preferredLanguage, ignoreCase = true) ||
+                    normalizedTrackLanguage.equals(preferredLanguage, ignoreCase = true) ||
+                    (samePrimaryLanguage &&
+                        (normalizedTrackLanguage?.contains('-') != true ||
+                            !preferredLanguage.contains('-')))
+            }
+        ) {
+            player.setPreferredAudioTrack(preferredLanguage)
         }
         updatePlayerInfo()
     }
@@ -955,6 +971,10 @@ class GeneratorPlayer : FullScreenPlayer() {
      * so only use from a user click and not a background process */
     private fun addFirstSub(query: SubtitleSearch) =
         viewModel.viewModelScope.launch {
+            // When the user turned off "Subtitles on by default" we only fetch and list the
+            // subtitles so they can be picked manually from the player, without selecting one.
+            val autoSelectSubtitles = isSubtitlesEnabledByDefault()
+
             // async should not have a race condition if they are on the same group
             var hasSelectASubtitle = false
 
@@ -1003,6 +1023,18 @@ class GeneratorPlayer : FullScreenPlayer() {
                             headers = subtitleEntry.headers,
                             languageCode = subtitleEntry.lang,
                         )
+                    }
+
+                    if (!autoSelectSubtitles) {
+                        // Just make the tracks available, do not turn any of them on.
+                        if (this.isActive && !viewModel.state.subtitles.containsAll(subtitles)) {
+                            viewModel.addSubtitles(subtitles.toSet())
+                            runOnMainThread {
+                                player.setActiveSubtitles(viewModel.state.subtitles)
+                            }
+                            hasSelectASubtitle = true
+                        }
+                        break
                     }
 
                     // checks for both a race condition and if any of the subs generated is new
@@ -1850,6 +1882,11 @@ class GeneratorPlayer : FullScreenPlayer() {
         return sortSubs(subtitles).firstOrNull { it.matchesLanguageCode(langCode) }
     }
 
+    private fun isSubtitlesEnabledByDefault(): Boolean {
+        val ctx = context ?: CloudStreamApp.context ?: return false
+        return AppSettings(ctx).player.subtitlesEnabledByDefault.get()
+    }
+
     private fun autoSelectFromSettings(): Boolean {
         // auto select subtitle based on settings
         val langCode = preferredAutoSelectSubtitles
@@ -1897,7 +1934,11 @@ class GeneratorPlayer : FullScreenPlayer() {
     }
 
     private fun autoSelectSubtitles() {
-        //Log.i(TAG, "autoSelectSubtitles")
+        // "None" disables automatic subtitle selection, including downloaded subtitle tracks.
+        if (preferredAutoSelectSubtitles.isNullOrBlank() ||
+            preferredAutoSelectSubtitles.equals("None", ignoreCase = true)
+        ) return
+
         safe {
             if (!autoSelectFromSettings()) {
                 autoSelectFromDownloads()
@@ -2466,7 +2507,14 @@ class GeneratorPlayer : FullScreenPlayer() {
 
         sync.updateUserData()
 
-        preferredAutoSelectSubtitles = getAutoSelectLanguageTagIETF()
+        // "Subtitles on by default" off -> pretend no auto-select language is set,
+        // so a freshly started video comes up without any subtitle track. Turning a
+        // subtitle on manually still saves the choice for the next video.
+        preferredAutoSelectSubtitles = if (isSubtitlesEnabledByDefault()) {
+            getAutoSelectLanguageTagIETF()
+        } else {
+            ""
+        }
 
         val selectedLink = currentSelectedLink
         if (selectedLink == null) {

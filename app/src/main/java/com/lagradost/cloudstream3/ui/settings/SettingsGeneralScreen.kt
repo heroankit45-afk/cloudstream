@@ -54,40 +54,31 @@ object SettingsGeneralScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val settings = rememberAppSettings()
 
-        // TODO Refactor entirely to use a different file path selector ect like QuickNovel
-        val selectFileSelector =
-            rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-                // It lies, it can be null if file manager quits.
-                if (uri == null) return@rememberLauncherForActivityResult
-                val context = CloudStreamApp.context ?: return@rememberLauncherForActivityResult
-
-                try {
-                    val settings = AppSettings(context)
-                    // RW perms for the path
-                    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-
-                    context.contentResolver.takePersistableUriPermission(uri, flags)
-
-                    val filePath = SafeFile.fromUri(context, uri)?.filePath()
-                    println("Selected URI path: $uri - Full path: $filePath")
-
-                    // store the actual URI instead of the path due to permissions.
-                    // filePath should only be used for cosmetic purposes.
-                    val visual = filePath ?: uri.toString()
-                    settings.general.downloadPath.set(uri.toString())
-                    settings.general.downloadPathVisual.set(visual)
-                } catch (t: Throwable) {
-                    logError(t)
-                }
-            }
-
-        val bananas by settings.general.bananas.collectAsState()
-        val downloadPathVisual by settings.general.downloadPathVisual.collectAsState()
-        //val downloadPath by settings.general.downloadPath.collectAsState()
-
-        var isBatteryShown by remember { mutableStateOf(false) }
         val context = LocalContext.current
+        val downloadPathVisual by settings.general.downloadPathVisual.collectAsState()
+        var isBatteryShown by remember { mutableStateOf(false) }
+
+        val selectFileSelector = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            // It lies, it can be null if file manager quits.
+            if (uri == null) return@rememberLauncherForActivityResult
+            val appContext = CloudStreamApp.context ?: return@rememberLauncherForActivityResult
+
+            try {
+                val appSettings = AppSettings(appContext)
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                appContext.contentResolver.takePersistableUriPermission(uri, flags)
+
+                val filePath = SafeFile.fromUri(appContext, uri)?.filePath()
+                val visual = filePath ?: uri.toString()
+                appSettings.general.downloadPath.set(uri.toString())
+                appSettings.general.downloadPathVisual.set(visual)
+            } catch (t: Throwable) {
+                logError(t)
+            }
+        }
 
         if (isBatteryShown) {
             ActionDialog(
@@ -102,8 +93,6 @@ object SettingsGeneralScreen : SearchableSettings {
                 },
                 confirm = {
                     isBatteryShown = false
-                    // The og impl never modified it to true?
-                    // settings.general.batterOptimization.set(true)
                     context.showRequestIgnoreBatteryOptDialog()
                 }
             )
@@ -170,9 +159,7 @@ object SettingsGeneralScreen : SearchableSettings {
                         subtitle = downloadPathVisual,
                         title = stringResource(R.string.download_path_pref),
                         onClick = {
-                            // This is not a ListPreference because the old selection system is
-                            // broken af. This needs to be refactored to QuickNovels download path
-                            // system.
+                            // Old selection system can lie, the visual path is cosmetic only.
                             selectFileSelector.launchSafe(Uri.EMPTY)
                         },
                     ),
@@ -243,61 +230,16 @@ object SettingsGeneralScreen : SearchableSettings {
                         title = stringResource(R.string.jsdelivr_proxy),
                         subtitle = stringResource(R.string.jsdelivr_proxy_summary),
                         icon = painterResource(R.drawable.wifi_proxy_24px),
-                        preference = settings.general.jsdelivrProxy
+                        preference = settings.general.jsdelivrProxy,
+                        onValueChanged = { enabled ->
+                            // Keep legacy DataStore readers in sync with the switch.
+                            CloudStreamApp.setKey(context.getString(R.string.jsdelivr_proxy_key), enabled)
+                            true
+                        }
                     )
                 )
             ),
 
-            Preference.PreferenceGroup(
-                title = stringResource(R.string.pref_category_links),
-                preferenceItems = persistentListOf(
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(R.string.github),
-                        subtitle = "https://github.com/recloudstream/cloudstream",
-                        icon = painterResource(R.drawable.ic_github_logo),
-                        onClick = {
-                            CloudStreamApp.openBrowser("https://github.com/recloudstream/cloudstream")
-                        }
-                    ),
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(R.string.lightnovel),
-                        subtitle = "https://github.com/LagradOst/QuickNovel",
-                        icon = painterResource(R.drawable.quick_novel_icon),
-                        onClick = {
-                            CloudStreamApp.openBrowser("https://github.com/LagradOst/QuickNovel")
-                        }
-                    ),
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(R.string.discord),
-                        subtitle = "https://discord.gg/5Hus6fM",
-                        icon = painterResource(R.drawable.ic_baseline_discord_24),
-                        onClick = {
-                            CloudStreamApp.openBrowser("https://discord.gg/5Hus6fM")
-                        }
-                    ),
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(R.string.cs3wiki),
-                        subtitle = "https://cloudstream.miraheze.org/",
-                        icon = painterResource(R.drawable.description_24px),
-                        onClick = {
-                            CloudStreamApp.openBrowser("https://cloudstream.miraheze.org/")
-                        }
-                    ),
-                )
-            ),
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(R.string.benene),
-                subtitle = if (bananas == 0) {
-                    stringResource(R.string.benene_count_text_none)
-                } else {
-                    stringResource(R.string.benene_count_text, bananas)
-                },
-                onClick = {
-                    settings.general.bananas.set(bananas + 1)
-                },
-                icon = painterResource(R.drawable.benene),
-            ),
-            Preference.PreferenceItem.InfoPreference(title = stringResource(R.string.legal_notice_text)),
         )
     }
 }

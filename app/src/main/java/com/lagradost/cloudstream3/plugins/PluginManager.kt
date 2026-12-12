@@ -201,6 +201,39 @@ object PluginManager {
     private val classLoaders: MutableMap<PathClassLoader, BasePlugin> =
         HashMap<PathClassLoader, BasePlugin>()
 
+    /** Identify only plugin-owned stack frames, never app/framework classes. The
+     * file path also distinguishes same-named extensions from different repos. */
+    fun isPopupBlocked(): Boolean {
+        val context = com.lagradost.cloudstream3.CloudStreamApp.context ?: return false
+        val prefs = com.lagradost.cloudstream4.AppSettings(context).plugins
+        if (!prefs.blockPopups.get()) return false
+        val blocked = prefs.blockedPopupExtensions.get()
+        if (blocked.isEmpty()) return false
+        val appLoader = context.classLoader
+        val trace = Thread.currentThread().stackTrace
+        synchronized(classLoaders) {
+            for (frame in trace.drop(2).take(8)) {
+                try {
+                    appLoader.loadClass(frame.className)
+                    continue
+                } catch (_: ClassNotFoundException) {
+                    // Only classes unavailable to the app can identify an extension.
+                }
+                for ((loader, plugin) in classLoaders) {
+                    val path = plugin.filename ?: continue
+                    if (path !in blocked) continue
+                    try {
+                        loader.loadClass(frame.className)
+                        return true
+                    } catch (_: ClassNotFoundException) {
+                        // This class belongs to another extension (or neither).
+                    }
+                }
+            }
+        }
+        return false
+    }
+
     var loadedLocalPlugins = false
         private set
 

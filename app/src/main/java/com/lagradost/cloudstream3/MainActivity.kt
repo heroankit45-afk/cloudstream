@@ -157,7 +157,6 @@ import com.lagradost.cloudstream3.utils.DataStoreHelper.accounts
 import com.lagradost.cloudstream3.utils.DataStoreHelper.migrateResumeWatching
 import com.lagradost.cloudstream3.utils.Event
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
-import com.lagradost.cloudstream3.utils.InAppUpdater.runAutoUpdate
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialog
 import com.lagradost.cloudstream3.utils.SnackbarHelper.showSnackbar
 import com.lagradost.cloudstream3.utils.TvChannelUtils
@@ -584,8 +583,10 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     R.id.navigation_download_child,
                     R.id.navigation_download_queue
                 ) -> {
-                    navRailView.menu.findItem(R.id.navigation_downloads).isChecked = true
-                    navView.menu.findItem(R.id.navigation_downloads).isChecked = true
+                    // Downloads has no entry in the bottom nav anymore, it lives in
+                    // Settings > Downloads, so highlight Settings instead.
+                    navRailView.menu.findItem(R.id.navigation_settings)?.isChecked = true
+                    navView.menu.findItem(R.id.navigation_settings)?.isChecked = true
                 }
 
                 in listOf(
@@ -602,8 +603,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     R.id.navigation_settings_plugins,
                     R.id.navigation_test_providers
                 ) -> {
-                    navRailView.menu.findItem(R.id.navigation_settings).isChecked = true
-                    navView.menu.findItem(R.id.navigation_settings).isChecked = true
+                    navRailView.menu.findItem(R.id.navigation_settings)?.isChecked = true
+                    navView.menu.findItem(R.id.navigation_settings)?.isChecked = true
                 }
             }
         }
@@ -1207,13 +1208,16 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         setNavigationBarColorCompat(R.attr.primaryGrayBackground)
         updateLocale()
         super.onCreate(savedInstanceState)
-        try {
-            if (isCastApiAvailable()) {
-                CastContext.getSharedInstance(this) { it.run() }
-                    .addOnSuccessListener { mSessionManager = it.sessionManager }
+        // Cast init is slow (Play Services cold start), defer it so startup stays fast.
+        ioSafe {
+            try {
+                if (isCastApiAvailable()) {
+                    CastContext.getSharedInstance(this@MainActivity) { it.run() }
+                        .addOnSuccessListener { mSessionManager = it.sessionManager }
+                }
+            } catch (t: Throwable) {
+                logError(t)
             }
-        } catch (t: Throwable) {
-            logError(t)
         }
 
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -1305,13 +1309,8 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                 padTop = false
             )
 
-            composeView.apply {
-                setContent {
-                    CloudStreamThemeAppSettings {
-                        MainActivityScreen.Content()
-                    }
-                }
-            }
+            /* The in-app GitHub updater UI was removed together with the update
+               settings, so nothing is composed into this holder anymore. */
         }
 
         // overscan
@@ -1339,19 +1338,34 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
             }
         }
 
-        // Automatically enable jsdelivr if cant connect to raw.githubusercontent.com
-        if (this.getKey<Boolean>(getString(R.string.jsdelivr_proxy_key)) == null && isNetworkAvailable()) {
-            main {
-                if (checkGithubConnectivity()) {
-                    this.setKey(getString(R.string.jsdelivr_proxy_key), false)
-                } else {
-                    this.setKey(getString(R.string.jsdelivr_proxy_key), true)
-                    showSnackbar(
-                        this@MainActivity,
-                        R.string.jsdelivr_enabled,
-                        Snackbar.LENGTH_LONG,
-                        R.string.revert
-                    ) { setKey(getString(R.string.jsdelivr_proxy_key), false) }
+        // Keep the proxy toggle and repository requests in the same preference
+        // store. Migrate old installs without overwriting an explicit choice.
+        val proxyKey = getString(R.string.jsdelivr_proxy_key)
+        if (!settingsManager.contains(proxyKey)) {
+            getKey<Boolean>(proxyKey)?.let { oldValue ->
+                settingsManager.edit().putBoolean(proxyKey, oldValue).apply()
+            }
+        }
+        if (!settingsManager.contains(proxyKey) && isNetworkAvailable()) {
+            ioSafe {
+                val useProxy = !checkGithubConnectivity()
+                main {
+                    // The user may have chosen a value while the check was running.
+                    if (!settingsManager.contains(proxyKey)) {
+                        settingsManager.edit().putBoolean(proxyKey, useProxy).apply()
+                        this@MainActivity.setKey(proxyKey, useProxy)
+                        if (useProxy) {
+                            showSnackbar(
+                                this@MainActivity,
+                                R.string.jsdelivr_enabled,
+                                Snackbar.LENGTH_LONG,
+                                R.string.revert
+                            ) {
+                                settingsManager.edit().putBoolean(proxyKey, false).apply()
+                                setKey(proxyKey, false)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1722,6 +1736,20 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     navController
                 )
             }
+            setOnItemReselectedListener { item ->
+                if (item.itemId == R.id.navigation_settings &&
+                    navController.currentDestination?.id != R.id.navigation_settings
+                ) {
+                    // Return to Settings rather than restoring its last subpage.
+                    if (!navController.popBackStack(R.id.navigation_settings, false)) {
+                        val options = NavOptions.Builder()
+                            .setLaunchSingleTop(true)
+                            .setPopUpTo(navController.graph.findStartDestination().id, false)
+                            .build()
+                        navController.navigate(R.id.navigation_settings, null, options)
+                    }
+                }
+            }
 
         }
 
@@ -1749,6 +1777,20 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     item,
                     navController
                 )
+            }
+            setOnItemReselectedListener { item ->
+                if (item.itemId == R.id.navigation_settings &&
+                    navController.currentDestination?.id != R.id.navigation_settings
+                ) {
+                    // Return to Settings rather than restoring its last subpage.
+                    if (!navController.popBackStack(R.id.navigation_settings, false)) {
+                        val options = NavOptions.Builder()
+                            .setLaunchSingleTop(true)
+                            .setPopUpTo(navController.graph.findStartDestination().id, false)
+                            .build()
+                        navController.navigate(R.id.navigation_settings, null, options)
+                    }
+                }
             }
 
 

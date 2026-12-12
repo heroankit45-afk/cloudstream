@@ -453,4 +453,13 @@
     <string name="action_subscribe">सदस्यता ले</string>
     <string name="action_unsubscribe">सदस्यता रद्द</string>
     <string name="previous">पिछला</string>
+
+    <string name="select_popup_extensions">ब्लॉक करने के लिए एक्सटेंशन चुनें</string>
+    <string name="select_popup_extensions_summary">चुने गए एक्सटेंशन के डायलॉग, टोस्ट और स्नैकबार रोकें</string>
+    <string name="no_popup_extensions">कोई इंस्टॉल किया गया एक्सटेंशन नहीं मिला।</string>
+    <string name="download_waiting">इंतज़ार में</string>
+    <string name="download_in_progress">डाउनलोड हो रहा है</string>
+    <string name="cancel_download_keep_file">डाउनलोड रद्द करें? अधूरी फ़ाइल आपके हटाने तक रखी जाएगी।</string>
+    <string name="download_active_heading">चल रहे डाउनलोड</string>
+    <string name="search_select_one_provider">कम से कम एक provider चुनें।</string>
 </resources>

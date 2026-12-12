@@ -39,7 +39,11 @@ import com.mihon.presentation.settings.Preference
 import com.mihon.presentation.settings.SearchableSettings
 import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentMap
+
+private const val APP_IDENTITY_DEFAULT = "default"
+private const val APP_IDENTITY_NETFLIX = "netflix"
 
 object SettingsUIScreen : SearchableSettings {
     @Composable
@@ -115,9 +119,6 @@ object SettingsUIScreen : SearchableSettings {
                         ).toMap().toPersistentMap().mutate { map ->
                             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) { // remove monet on android 11 and less
                                 map.remove("Monet")
-                            }
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { // Remove system on android 9 and less
-                                map.remove("System")
                             }
                         },
                         iconProvider = { k, _ ->
@@ -211,12 +212,6 @@ object SettingsUIScreen : SearchableSettings {
                         subtitle = stringResource(R.string.tv_layout_clock_settings_des),
                         icon = painterResource(R.drawable.ic_baseline_clock_24),
                         enabled = isLayout(TV),
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = settings.ui.randomButtonEnabled,
-                        title = stringResource(R.string.random_button_settings),
-                        subtitle = stringResource(R.string.random_button_settings_desc),
-                        icon = painterResource(R.drawable.shuffle_24px)
                     ),
                     Preference.PreferenceItem.ListPreference(
                         preference = settings.ui.confirmExit,

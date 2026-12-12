@@ -77,7 +77,6 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -129,7 +128,6 @@ import com.lagradost.cloudstream4.compose.isLayout
 import com.lagradost.cloudstream4.compose.rounded
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.no_results_found
-import com.lagradost.cloudstream4.getPlainText
 import com.lagradost.cloudstream4.rememberAppSettings
 import com.lagradost.cloudstream4.setPlainText
 import com.lagradost.cloudstream4.state.LogLevel
@@ -329,17 +327,12 @@ object ExtensionsScreen : Screen {
 
     @Composable
     fun TopActionRow(state: ExtensionsState, onAction: (ExtensionsAction) -> Unit) {
-        val scope = rememberCoroutineScope()
-        val clipboard = LocalClipboard.current
-
         var extraDialog by remember { mutableStateOf(false) }
         if (!state.searchPlugins) {
             if (isLayout(TV)) {
                 WhiteIconButton(
                     onClick = {
-                        scope.launch {
-                            openRepositoryDialog(clipboard = clipboard, onAction = onAction)
-                        }
+                        openRepositoryDialog(onAction)
                     }) {
                     Icon(
                         tint = MaterialTheme.colorScheme.onBackground,
@@ -367,10 +360,8 @@ object ExtensionsScreen : Screen {
             DropdownMenuItem(text = {
                 Text(text = stringResource(R.string.add_repository))
             }, onClick = {
-                scope.launch {
-                    openRepositoryDialog(clipboard = clipboard, onAction = onAction)
-                    extraDialog = false
-                }
+                openRepositoryDialog(onAction)
+                extraDialog = false
             })
             DropdownMenuItem(text = {
                 Text(text = stringResource(R.string.category_provider_test))
@@ -712,53 +703,8 @@ object ExtensionsScreen : Screen {
                     }
                 }
             } else {
-                if (state.repositories.sorted.isEmpty()) {
-                    item {
-                        Text(
-                            text = stringResource(R.string.blank_repo_message),
-                            modifier = Modifier
-                                .secondaryItemAlpha()
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    item {
-                        val scope = rememberCoroutineScope()
-                        val clipboard = LocalClipboard.current
-                        val minHeight = LocalPreferenceMinHeight.current
-                        Row(
-                            modifier = Modifier
-                                .focusOutline()
-                                .sizeIn(minHeight = minHeight)
-                                .combinedClickable(onClick = {
-                                    scope.launch {
-                                        openRepositoryDialog(
-                                            clipboard = clipboard,
-                                            onAction = onAction
-                                        )
-                                    }
-                                })
-                                .fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.add_24px),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                contentDescription = stringResource(R.string.add_repository)
-                            )
-                            Spacer(modifier = Modifier.width(MaterialTheme.padding.medium))
-                            Text(
-                                text = stringResource(R.string.add_repository),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    }
-                } else {
-                    item(key = "items top padding") {
-                        Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
-                    }
+                item(key = "items top padding") {
+                    Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
                 }
 
                 items(items = state.repositories.sorted, key = { uuid -> uuid }) { uuid ->
@@ -1409,6 +1355,9 @@ object ExtensionsScreen : Screen {
             })
     }
 
+    /** Built-in repository shortcodes offered as one-tap suggestions in the add dialog. */
+    private val REPOSITORY_SUGGESTIONS = listOf("864", "cncv")
+
     @Composable
     fun AddDialog(dialog: AddRepositoryDialog?, onAction: (ExtensionsAction) -> Unit) {
         if (dialog == null) {
@@ -1456,6 +1405,40 @@ object ExtensionsScreen : Screen {
                                 )
                             )
                         )
+                    }
+                    /* One-tap repository shortcodes: tapping a suggestion fills the
+                       field and immediately starts the download, no extra confirm tap. */
+                    if (dialog.url.isBlank() && !dialog.loading) {
+                        Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
+                        Text(
+                            text = stringResource(R.string.repository_suggestions),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.secondaryItemAlpha(),
+                        )
+                        Spacer(modifier = Modifier.height(MaterialTheme.padding.extraSmall))
+                        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                            REPOSITORY_SUGGESTIONS.forEach { shortcode ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .clickable {
+                                            onAction(
+                                                SetRepositoryDialog(
+                                                    dialog.copy(url = shortcode, error = null)
+                                                )
+                                            )
+                                            onAction(DownloadRepositoryWithDialog(url = shortcode))
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = shortcode,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                            }
+                        }
                     }
                     Crossfade(dialog.loading) { loading ->
                         if (loading) {
@@ -1550,9 +1533,6 @@ object ExtensionsScreen : Screen {
         expanded: MutableState<Boolean>,
         onAction: (ExtensionsAction) -> Unit
     ) {
-        val clipboard = LocalClipboard.current
-        val scope = rememberCoroutineScope()
-
         ExtendedFloatingActionButton(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
             contentColor = MaterialTheme.colorScheme.onBackground,
@@ -1573,39 +1553,12 @@ object ExtensionsScreen : Screen {
                 )
             },
             onClick = {
-                scope.launch {
-                    openRepositoryDialog(clipboard, onAction)
-                }
+                openRepositoryDialog(onAction)
             })
     }
 
-    suspend fun openRepositoryDialog(
-        clipboard: Clipboard,
-        onAction: (ExtensionsAction) -> Unit
-    ) {
-        val copiedText = clipboard.getPlainText()?.trim() ?: ""
-
-        /** text is of format <repository name> : <repository url> */
-        val url = if (copiedText.contains(SHAREABLE_REPO_SEPARATOR)) {
-            val (_, url) = copiedText.split(
-                SHAREABLE_REPO_SEPARATOR,
-                limit = 2
-            )
-            url.trim()
-        }
-        /** Can this realistically be an url? */
-        else if (copiedText.length < 200 && !copiedText.contains("\n")) {
-            copiedText
-        }
-        /** Otherwise we just do a clear */
-        else {
-            ""
-        }
-        onAction(
-            SetRepositoryDialog(
-                AddRepositoryDialog(url = url)
-            )
-        )
+    fun openRepositoryDialog(onAction: (ExtensionsAction) -> Unit) {
+        onAction(SetRepositoryDialog(AddRepositoryDialog(url = "")))
     }
 
     @Composable

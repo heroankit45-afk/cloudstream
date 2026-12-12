@@ -19,3 +19,98 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# ---------- R8 keeps for CloudCache ----------
+# Everything the app reflects on, serializes with Gson, or loads by name.
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+
+# Kotlin metadata (reflection, kotlinx.serialization, data class copy())
+-keep class kotlin.Metadata { *; }
+-keepclassmembers class kotlin.** { *; }
+
+# Gson / java serialization of the app's model and extension API types
+-keep class com.lagradost.cloudstream3.** { *; }
+-keepclassmembers class com.lagradost.cloudstream3.** { *; }
+-keep class com.lagradost.api.** { *; }
+-keep class com.lagradost.cloudstream4.** { *; }
+-keepclassmembers class com.lagradost.cloudstream4.** { *; }
+-keep class com.lagradost.nicehttp.** { *; }
+-keep class com.lagradost.models.** { *; }
+
+# Extension (plugin) loading uses reflection and a stable ABI - never rename these.
+-keep class * extends com.lagradost.cloudstream3.plugins.Plugin { *; }
+-keep class * implements com.lagradost.api.MainAPI { *; }
+-keep class * implements com.lagradost.models.BaseProvider { *; }
+
+# Extensions are downloaded after the APK is built, so R8 cannot see their
+# calls into shared dependencies. Preserve the dependency ABI, not merely
+# its members: extensions may load these classes or call methods by name.
+# This is deliberately conservative until a minified APK can be tested with
+# representative real extensions; it trades APK size for compatibility.
+-keep class kotlin.** { *; }
+-keep interface kotlin.** { *; }
+-keep class kotlinx.coroutines.** { *; }
+-keep interface kotlinx.coroutines.** { *; }
+-keep class kotlinx.serialization.** { *; }
+-keep interface kotlinx.serialization.** { *; }
+-keep class kotlinx.datetime.** { *; }
+-keep interface kotlinx.datetime.** { *; }
+-keep class okhttp3.** { *; }
+-keep interface okhttp3.** { *; }
+-keep class okio.** { *; }
+-keep interface okio.** { *; }
+-keep class org.jsoup.** { *; }
+-keep interface org.jsoup.** { *; }
+-keep class com.fleeksoft.ksoup.** { *; }
+-keep interface com.fleeksoft.ksoup.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-keep interface com.fasterxml.jackson.** { *; }
+-keep class io.ktor.** { *; }
+-keep interface io.ktor.** { *; }
+-keep class dev.whyoleg.cryptography.** { *; }
+-keep interface dev.whyoleg.cryptography.** { *; }
+
+# androidx / compose / media3 entry points referenced from XML and manifest
+-keep class androidx.** { *; }
+-keep interface androidx.** { *; }
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.**
+
+# Lottie
+-keep class com.airbnb.lottie.** { *; }
+-dontwarn com.airbnb.lottie.**
+
+# WebView JS bridges
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# Keep enum values() / valueOf() (used by preferences)
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+# Parcelable / Serializable
+-keep class * implements android.os.Parcelable { *; }
+-keepclassmembers class * implements java.io.Serializable { *; }
+
+# Crash reporting should keep readable names for the app's own entry points
+-keepnames class com.lagradost.cloudstream3.MainActivity
+-keepnames class com.lagradost.cloudstream3.ui.account.AccountSelectActivity2
+-keepnames class com.lagradost.cloudstream3.ui.player.NetflixSplashActivity
+
+# Silence common harmless warnings
+-dontwarn org.jetbrains.annotations.**
+-dontwarn kotlinx.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+
+# Rhino (JS engine used by the extension sandbox) references desktop-only java.beans /
+# javax.script classes that do not exist on Android. R8 fails on them unless silenced.
+-dontwarn java.beans.**
+-dontwarn javax.script.**
+-dontwarn org.mozilla.javascript.**
+-keep class org.mozilla.javascript.** { *; }

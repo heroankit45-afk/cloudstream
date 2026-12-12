@@ -1,4 +1,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Launcher splash shown while the Netflix animation plays -->
+    <style name="NetflixBg" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">#FF000000</item>
+        <!-- Full-bleed splash: no title bar, no status bar, black navigation bar -->
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:statusBarColor">#FF000000</item>
+        <item name="android:navigationBarColor">#FF000000</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
     <!-- Base application theme. Material3 -->
     <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@drawable/splash_background</item>
@@ -541,6 +552,29 @@
 
     <style name="AppMaterialButtonStyle" parent="Widget.MaterialComponents.Button">
         <item name="android:fontFamily">@font/google_sans</item>
+    </style>
+
+    <!-- Library tabs: capsule pills, text is 12sp and never wraps.
+         Selected/unselected look is driven by drawable/tab_pill_selector.xml,
+         which uses ?attr/colorPrimary so it always follows the active theme. -->
+    <style name="Theme.Widget.LibraryTabs" parent="Widget.MaterialComponents.TabLayout.Colored">
+        <item name="tabGravity">center</item>
+        <item name="tabMode">fixed</item>
+        <item name="tabIndicatorHeight">0dp</item>
+        <item name="tabMinWidth">0dp</item>
+        <item name="tabPaddingStart">0dp</item>
+        <item name="tabPaddingEnd">8dp</item>
+        <item name="tabRippleColor">@android:color/transparent</item>
+        <item name="tabTextAppearance">@style/LibraryTabText</item>
+        <item name="android:background">@android:color/transparent</item>
+    </style>
+
+    <style name="LibraryTabText" parent="TextAppearance.Design.Tab">
+        <item name="textAllCaps">false</item>
+        <item name="fontFamily">@font/google_sans</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:maxLines">1</item>
     </style>
 
     <style name="Theme.Widget.Tabs" parent="Widget.MaterialComponents.TabLayout.Colored">

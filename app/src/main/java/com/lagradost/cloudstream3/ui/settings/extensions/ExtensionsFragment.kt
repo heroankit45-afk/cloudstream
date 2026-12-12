@@ -1,7 +1,5 @@
 package com.lagradost.cloudstream3.ui.settings.extensions
 
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.DialogInterface
 import android.os.Build
 import android.view.LayoutInflater
@@ -261,22 +259,6 @@ class ExtensionsFragment : BaseFragment<FragmentExtensionsBinding>(
 
             val dialog = builder.create()
             dialog.show()
-            (activity?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip?.getItemAt(
-                0
-            )?.text?.toString()?.let { copiedText ->
-                if (copiedText.contains(RepoAdapter.SHAREABLE_REPO_SEPARATOR)) {
-                    // text is of format <repository name> : <repository url>
-                    val (name, url) = copiedText.split(
-                        RepoAdapter.SHAREABLE_REPO_SEPARATOR,
-                        limit = 2
-                    )
-                    binding.repoUrlInput.setText(url.trim())
-                    binding.repoNameInput.setText(name.trim())
-                } else {
-                    binding.repoUrlInput.setText(copiedText)
-                }
-            }
-
             binding.applyBtt.setOnClickListener secondListener@{
                 val name = binding.repoNameInput.text?.toString()
                 val urlInput = binding.repoUrlInput.text?.toString()

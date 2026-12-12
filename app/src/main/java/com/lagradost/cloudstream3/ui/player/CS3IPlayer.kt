@@ -730,19 +730,22 @@ class CS3IPlayer : IPlayer {
         }
 
         /**
-         * Setting this variable is permanent across app sessions.
+         * Setting this variable is permanent across app sessions and scoped to the active account.
          **/
+        private var preferredAudioTrackLanguageAccount: String? = null
         var preferredAudioTrackLanguage: String? = null
             get() {
-                return field ?: getKey<String>(
-                    "$currentAccount/$PREFERRED_AUDIO_LANGUAGE_KEY",
-                    field
-                )?.also {
-                    field = it
+                val account = currentAccount
+                if (preferredAudioTrackLanguageAccount != account) {
+                    field = getKey<String>("$account/$PREFERRED_AUDIO_LANGUAGE_KEY")
+                    preferredAudioTrackLanguageAccount = account
                 }
+                return field
             }
             set(value) {
-                setKey("$currentAccount/$PREFERRED_AUDIO_LANGUAGE_KEY", value)
+                val account = currentAccount
+                setKey("$account/$PREFERRED_AUDIO_LANGUAGE_KEY", value)
+                preferredAudioTrackLanguageAccount = account
                 field = value
             }
 
@@ -890,6 +893,7 @@ class CS3IPlayer : IPlayer {
                 // This will not force higher quality videos to fail
                 // but will make the m3u8 pick the correct preferred
                 .setMaxVideoSize(Int.MAX_VALUE, maxVideoHeight ?: Int.MAX_VALUE)
+                .setTrackTypeDisabled(TRACK_TYPE_TEXT, true)
                 .setPreferredAudioLanguage(null)
                 .setTunnelingEnabled(tunnelingEnabled)
                 .build()
@@ -1442,12 +1446,14 @@ class CS3IPlayer : IPlayer {
         onlineSource: HttpDataSource.Factory? = null,
     ) {
         Log.i(TAG, "loadExo")
-        val settingsManager = PreferenceManager.getDefaultSharedPreferences(context)
-        val maxVideoHeight = settingsManager.getInt(
-            context.getString(if (context.isUsingMobileData()) R.string.quality_pref_mobile_data_key else R.string.quality_pref_key),
-            Int.MAX_VALUE
-        )
         val settings = AppSettings(context)
+        val configuredMaxVideoHeight = if (context.isUsingMobileData()) {
+            settings.player.videoQualityMobile.get()
+        } else {
+            settings.player.videoQualityWifi.get()
+        }
+        // Older releases stored the Auto option as zero; keep that value equivalent to no cap.
+        val maxVideoHeight = configuredMaxVideoHeight.takeIf { it > 0 } ?: Int.MAX_VALUE
         val tunnelingEnabled = settings.player.tunneledPlayback.get()
         try {
             hasUsedFirstRender = false
@@ -1875,9 +1881,7 @@ class CS3IPlayer : IPlayer {
                 ExtractorLinkType.VIDEO -> MimeTypes.VIDEO_MP4
                 ExtractorLinkType.TORRENT, ExtractorLinkType.MAGNET -> {
                     // we check settings first, todo cleanup
-                    val default = TvType.entries.toTypedArray()
-                        .sorted()
-                        .filter { it != TvType.NSFW }
+                    val default = listOf(TvType.Movie, TvType.TvSeries, TvType.Live)
                         .map { it.ordinal }
 
                     val defaultSet = default.map { it.toString() }.toSet()

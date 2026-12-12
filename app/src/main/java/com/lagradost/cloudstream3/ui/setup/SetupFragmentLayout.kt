@@ -45,10 +45,19 @@ class SetupFragmentLayout : BaseFragment<FragmentSetupLayoutBinding>(
                 )
 
                 listview1.setOnItemClickListener { _, _, position, _ ->
-                    settingsManager.edit {
-                        putInt(getString(R.string.app_layout_key), prefValues[position])
+                    val selectedLayout = prefValues[position]
+                    val layoutChanged = selectedLayout != currentLayout
+                    if (layoutChanged) {
+                        settingsManager.edit {
+                            putInt(getString(R.string.app_layout_key), selectedLayout)
+                        }
                     }
-                    activity?.recreate()
+
+                    // The activity is recreated to apply the new layout. Never bounce the user
+                    // back to the language screen here, the setup flow resumes on this screen.
+                    if (layoutChanged) {
+                        activity?.recreate()
+                    }
                 }
 
                 nextBtt.setOnClickListener {

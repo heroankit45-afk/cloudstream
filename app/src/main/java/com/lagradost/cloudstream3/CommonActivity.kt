@@ -26,6 +26,7 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SearchView
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.view.children
 import androidx.core.view.isNotEmpty
 import androidx.preference.PreferenceManager
@@ -171,6 +172,7 @@ object CommonActivity {
             Log.w(TAG, "invalid showToast act = $act message = $message")
             return
         }
+        if (com.lagradost.cloudstream3.plugins.PluginManager.isPopupBlocked()) return
         Log.i(TAG, "showToast = $message")
 
         try {
@@ -239,7 +241,15 @@ object CommonActivity {
 
     fun Context.updateLocale() {
         val settingsManager = PreferenceManager.getDefaultSharedPreferences(this)
-        val localeCode = settingsManager.getString(getString(R.string.locale_key), null)
+        val storedLocale = settingsManager.getString(getString(R.string.locale_key), null)
+        val localeCode = when {
+            storedLocale?.startsWith("hi", ignoreCase = true) == true -> "hi"
+            storedLocale?.startsWith("en", ignoreCase = true) == true -> "en"
+            else -> "en"
+        }
+        if (storedLocale != localeCode) {
+            settingsManager.edit { putString(getString(R.string.locale_key), localeCode) }
+        }
         setLocale(this, localeCode)
     }
 
@@ -326,7 +336,7 @@ object CommonActivity {
     fun updateTheme(act: Activity) {
         val settingsManager = PreferenceManager.getDefaultSharedPreferences(act)
         if (settingsManager
-                .getString(act.getString(R.string.app_theme_key), "AmoledLight") == "System"
+                .getString(act.getString(R.string.app_theme_key), "System") == "System"
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         ) {
             loadThemes(act)
@@ -351,7 +361,7 @@ object CommonActivity {
         val settingsManager = PreferenceManager.getDefaultSharedPreferences(act)
 
         val currentTheme =
-            when (settingsManager.getString(act.getString(R.string.app_theme_key), "AmoledLight")) {
+            when (settingsManager.getString(act.getString(R.string.app_theme_key), "System")) {
                 "System" -> mapSystemTheme(act)
                 "Black" -> R.style.AppTheme
                 "Light" -> R.style.LightMode

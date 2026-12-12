@@ -95,13 +95,6 @@
                 android:orientation="vertical"
                 android:visibility="visible">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="5dp"
-                    android:text="@string/download_storage_text"
-                    android:textColor="?attr/textColor" />
-
                 <com.facebook.shimmer.ShimmerFrameLayout
                     android:id="@+id/download_loading_bytes"
                     android:layout_width="match_parent"
@@ -226,6 +219,15 @@
                             android:textSize="12sp"
                             tools:text="Free • 30.58GB" />
                     </LinearLayout>
+
+                    <!-- Storage title sits BELOW the bar and legend, right above the queue -->
+                    <TextView
+                        android:id="@+id/download_storage_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/download_storage_text"
+                        android:textColor="?attr/textColor" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -308,7 +310,6 @@
             android:descendantFocusability="afterDescendants"
             android:nextFocusUp="@id/download_stream_button_tv"
             android:nextFocusLeft="@id/navigation_downloads"
-            android:nextFocusDown="@id/download_queue_button"
             android:tag="@string/tv_no_focus_tag"
             tools:listitem="@layout/download_header_episode" />
 
@@ -317,8 +318,9 @@
             android:nextFocusUp="@id/download_list"
             android:foreground="@drawable/outline_drawable"
             android:id="@+id/download_queue_button"
+            android:visibility="gone"
             android:layout_width="match_parent"
-            android:layout_height="50dp"
+            android:layout_height="46dp"
             android:layout_gravity="bottom"
             android:background="?attr/primaryGrayBackground"
             android:orientation="vertical">
@@ -352,11 +354,12 @@
             tools:visibility="visible" />
     </FrameLayout>
 
+    <!-- Stream / play actions lifted slightly above the download queue bar -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginBottom="50dp"
+        android:layout_marginBottom="90dp"
         android:orientation="vertical">
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton

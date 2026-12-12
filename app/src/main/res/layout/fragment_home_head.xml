@@ -285,28 +285,8 @@
                         android:layout_height="wrap_content"
 
                         android:nextFocusLeft="@id/home_type_watching_btt"
-                        android:nextFocusRight="@id/home_type_on_hold_btt"
-                        android:text="@string/type_plan_to_watch" />
-
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/home_type_on_hold_btt"
-                        style="@style/ChipFilled"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-
-                        android:nextFocusLeft="@id/home_plan_to_watch_btt"
-                        android:nextFocusRight="@id/home_type_dropped_btt"
-                        android:text="@string/type_on_hold" />
-
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/home_type_dropped_btt"
-                        style="@style/ChipFilled"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-
-                        android:nextFocusLeft="@id/home_type_on_hold_btt"
                         android:nextFocusRight="@id/home_type_completed_btt"
-                        android:text="@string/type_dropped" />
+                        android:text="@string/type_plan_to_watch" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/home_type_completed_btt"
@@ -314,7 +294,7 @@
                         android:layout_width="wrap_content"
 
                         android:layout_height="wrap_content"
-                        android:nextFocusLeft="@id/home_type_dropped_btt"
+                        android:nextFocusLeft="@id/home_plan_to_watch_btt"
                         android:text="@string/type_completed" />
                 </com.google.android.material.chip.ChipGroup>
 

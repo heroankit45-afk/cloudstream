@@ -2,7 +2,6 @@ package com.lagradost.cloudstream3.ui.library
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
@@ -11,20 +10,15 @@ import android.view.View
 import android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
 import android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
 import android.view.animation.AlphaAnimation
-import android.widget.TextView
 import androidx.annotation.StringRes
-import androidx.appcompat.widget.SearchView
 import androidx.core.view.allViews
-import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
-import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import com.lagradost.cloudstream3.APIHolder
-import com.lagradost.cloudstream3.APIHolder.allProviders
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.openBrowser
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
@@ -94,8 +88,6 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
 
     private val libraryViewModel: LibraryViewModel by activityViewModels()
 
-    private var toggleRandomButton = false
-
     override fun pickLayout(): Int? =
         if (isLayout(PHONE)) R.layout.fragment_library else R.layout.fragment_library_tv
 
@@ -104,21 +96,6 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
             outState.putInt(VIEWPAGER_ITEM_KEY, currentItem)
         }
         super.onSaveInstanceState(outState)
-    }
-
-    private fun updateRandomVisibility(binding: FragmentLibraryBinding) {
-        if (!toggleRandomButton) {
-            binding.libraryRandom.isGone = true
-            binding.libraryRandomButtonTv.isGone = true
-            return
-        }
-        val position = libraryViewModel.currentPage.value ?: 0
-        val pages = (libraryViewModel.pages.value as? Resource.Success)?.value ?: return
-        val hasItems = pages[position].items.isNotEmpty()
-        val isPhone = isLayout(PHONE)
-
-        binding.libraryRandom.isVisible = isPhone && hasItems
-        binding.libraryRandomButtonTv.isVisible = !isPhone && hasItems
     }
 
     override fun fixLayout(view: View) {
@@ -135,147 +112,8 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
         savedInstanceState: Bundle?
     ) {
         binding.sortFab.setOnClickListener(sortChangeClickListener)
-        binding.librarySort.setOnClickListener(sortChangeClickListener)
-
-        binding.libraryRoot.findViewById<TextView>(androidx.appcompat.R.id.search_src_text)
-            ?.apply {
-                tag = "tv_no_focus_tag"
-                // Expand the Appbar when search bar is focused, fixing scroll up issue
-                setOnFocusChangeListener { _, _ ->
-                    binding.searchBar.setExpanded(true)
-                }
-            }
-
-        val searchCallback = Runnable {
-            val newText = binding.mainSearch.query.toString()
-            libraryViewModel.sort(ListSorting.Query, newText)
-        }
-
-        binding.mainSearch.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean {
-                libraryViewModel.sort(ListSorting.Query, query)
-                return true
-            }
-
-            // This is required to prevent the first text change
-            // When this is attached it'll immediately send a onQueryTextChange("")
-            // Which we do not want
-            var hasInitialized = false
-            override fun onQueryTextChange(newText: String?): Boolean {
-                if (!hasInitialized) {
-                    hasInitialized = true
-                    return true
-                }
-
-                binding.mainSearch.removeCallbacks(searchCallback)
-
-                // Delay the execution of the search operation by 1 second (adjust as needed)
-                // this prevents running search when the user is typing
-                binding.mainSearch.postDelayed(searchCallback, 1000)
-
-                return true
-            }
-        })
 
         libraryViewModel.reloadPages(false)
-
-        binding.listSelector.setOnClickListener {
-            val items = libraryViewModel.availableApiNames
-            val currentItem = libraryViewModel.currentApiName.value
-
-            activity?.showBottomDialog(
-                items,
-                items.indexOf(currentItem),
-                txt(R.string.select_library).asString(it.context),
-                false,
-                {}) { index ->
-                val selectedItem = items.getOrNull(index) ?: return@showBottomDialog
-                libraryViewModel.switchList(selectedItem)
-            }
-        }
-
-        //Load value for toggling Random button. Hide at startup
-        context?.let {
-            val settingsManager = PreferenceManager.getDefaultSharedPreferences(it)
-            toggleRandomButton =
-                settingsManager.getBoolean(
-                    getString(R.string.random_button_key),
-                    false
-                )
-            binding.libraryRandom.visibility = View.GONE
-            binding.libraryRandomButtonTv.visibility = View.GONE
-        }
-
-        /**
-         * Shows a plugin selection dialogue and saves the response
-         **/
-        fun Activity.showPluginSelectionDialog(
-            key: String,
-            syncId: SyncIdName,
-            apiName: String? = null,
-        ) {
-            val availableProviders = allProviders.filter {
-                it.supportedSyncNames.contains(syncId)
-            }.map { it.name } +
-                // Add the api if it exists
-                (APIHolder.getApiFromNameNull(apiName)?.let { listOf(it.name) }
-                    ?: emptyList())
-
-            val baseOptions = listOf(
-                LibraryOpenerType.Default,
-                LibraryOpenerType.None,
-                LibraryOpenerType.Browser,
-                LibraryOpenerType.Search
-            )
-
-            val items = baseOptions.map { txt(it.stringRes).asString(this) } + availableProviders
-
-            val savedSelection = getKey<LibraryOpener>("$currentAccount/$LIBRARY_FOLDER", key)
-            val selectedIndex =
-                when {
-                    savedSelection == null -> 0
-                    // If provider
-                    savedSelection.openType == LibraryOpenerType.Provider
-                            && savedSelection.providerData?.apiName != null -> {
-                        availableProviders.indexOf(savedSelection.providerData.apiName)
-                            .takeIf { it != -1 }
-                            ?.plus(baseOptions.size) ?: 0
-                    }
-                    // Else base option
-                    else -> baseOptions.indexOf(savedSelection.openType)
-                }
-
-            this.showBottomDialog(
-                items,
-                selectedIndex,
-                txt(R.string.open_with).asString(this),
-                false,
-                {},
-            ) {
-                val savedData = if (it < baseOptions.size) {
-                    LibraryOpener(
-                        baseOptions[it],
-                        null
-                    )
-                } else {
-                    LibraryOpener(
-                        LibraryOpenerType.Provider,
-                        ProviderLibraryData(items[it])
-                    )
-                }
-
-                setKey(
-                    "$currentAccount/$LIBRARY_FOLDER",
-                    key,
-                    savedData,
-                )
-            }
-        }
-
-        binding.providerSelector.setOnClickListener {
-            val syncName = libraryViewModel.currentSyncApi?.syncIdName ?: return@setOnClickListener
-            activity?.showPluginSelectionDialog(syncName.name, syncName)
-        }
 
         binding.viewpager.setPageTransformer(LibraryScrollTransformer())
 
@@ -283,10 +121,8 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
             { isScrollingDown: Boolean ->
                 if (isScrollingDown) {
                     binding.sortFab.shrink()
-                    binding.libraryRandom.shrink()
                 } else {
                     binding.sortFab.extend()
-                    binding.libraryRandom.extend()
                 }
             }) callback@{ searchClickCallback ->
             // To prevent future accidents
@@ -322,7 +158,6 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
         binding.apply {
             viewpager.offscreenPageLimit = 2
             viewpager.reduceDragSensitivity()
-            searchBar.setExpanded(true)
         }
 
         val startLoading = Runnable {
@@ -382,22 +217,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
 
                         libraryViewModel.currentPage.value?.let { page ->
                             binding.viewpager.setCurrentItem(page, false)
-                            binding.searchBar.setExpanded(true)
                         }
-
-                        // Set up random button click listener
-                        if (toggleRandomButton) {
-                            val randomClickListener = View.OnClickListener {
-                                val position = libraryViewModel.currentPage.value ?: 0
-                                val syncIdName = libraryViewModel.currentSyncApi?.syncIdName ?: return@OnClickListener
-                                pages[position].items.randomOrNull()?.let { item ->
-                                    loadLibraryItem(syncIdName, item.syncId, item)
-                                }
-                            }
-                            libraryRandom.setOnClickListener(randomClickListener)
-                            libraryRandomButtonTv.setOnClickListener(randomClickListener)
-                        }
-                        updateRandomVisibility(binding)
 
                         // Only stop loading after 300ms to hide the fade effect the viewpager produces when updating
                         // Without this there would be a flashing effect:
@@ -442,10 +262,7 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
                                 val distance = abs(position - currentItem)
                                 hideViewpager(distance)
                             }
-                            //Expand the appBar on tab focus
-                            tab.view.setOnFocusChangeListener { _, _ ->
-                                binding.searchBar.setExpanded(true)
-                            }
+
                         }.attach()
 
                         binding.libraryTabLayout.addOnTabSelectedListener(object :
@@ -476,7 +293,6 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
         }
 
         observe(libraryViewModel.currentPage) { position ->
-            updateRandomVisibility(binding)
             val all = binding.viewpager.allViews.toList()
                 .filterIsInstance<AutofitRecyclerView>()
 
@@ -571,5 +387,3 @@ class LibraryFragment : BaseFragment<FragmentLibraryBinding>(
             })
     }
 }
-
-class MenuSearchView(context: Context) : SearchView(context)

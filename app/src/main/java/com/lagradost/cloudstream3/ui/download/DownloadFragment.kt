@@ -18,6 +18,7 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.activityViewModels
+import androidx.recyclerview.widget.ConcatAdapter
 import com.lagradost.cloudstream3.CommonActivity.showToast
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.FragmentDownloadsBinding
@@ -89,11 +90,38 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
         binding.downloadAppbar.setAppBarNoScrollFlagsOnTV()
         binding.downloadDeleteAppbar.setAppBarNoScrollFlagsOnTV()
 
+        val adapter = DownloadAdapter(
+            { click -> handleItemClick(click) },
+            { click ->
+                if (click.action == DOWNLOAD_ACTION_DELETE_FILE) {
+                    context?.let { ctx ->
+                        downloadViewModel.handleSingleDelete(ctx, click.data.id)
+                    }
+                } else handleDownloadClick(click)
+            },
+            { itemId, isChecked ->
+                if (isChecked) {
+                    downloadViewModel.addSelected(itemId)
+                } else downloadViewModel.removeSelected(itemId)
+            }
+        )
+
+        val activeAdapter = ActiveDownloadsAdapter()
+        var activeIds = emptySet<Int>()
+        var runningIds = emptySet<Int>()
+        var headers = emptyList<VisualDownloadCached.Header>()
+        fun updateLists() {
+            // A movie currently in the queue is already shown above. Series
+            // remain accessible below for their other downloaded episodes.
+            adapter.submitList(headers.filterNot { it.child?.id?.let { id -> id in activeIds } == true })
+            binding.textNoDownloads.isVisible = headers.isEmpty() && activeIds.isEmpty()
+        }
+
         observe(downloadViewModel.headerCards) { cards ->
             when (cards) {
                 is Resource.Success -> {
-                    (binding.downloadList.adapter as? DownloadAdapter)?.submitList(cards.value)
-                    binding.textNoDownloads.isVisible = cards.value.isEmpty()
+                    headers = cards.value
+                    updateLists()
                     binding.downloadLoading.isVisible = false
                     binding.downloadList.isVisible = true
                 }
@@ -146,14 +174,15 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
             )
         }
         observe(downloadQueueViewModel.childCards) { cards ->
-            val size = cards.currentDownloads.size + cards.queue.size
-            val context = binding.root.context
-            val baseText = context.getString(R.string.download_queue)
-            binding.downloadQueueText.text = if (size > 0) {
-                "$baseText (${cards.currentDownloads.size}/$size)"
-            } else {
-                baseText
+            val newIds = (cards.currentDownloads + cards.queue).map { it.id }.toSet()
+            activeAdapter.submitQueue(cards)
+            val newRunningIds = com.lagradost.cloudstream3.utils.downloader.VideoDownloadManager.currentDownloads.value
+            if (newIds != activeIds || newRunningIds != runningIds) {
+                activeIds = newIds
+                runningIds = newRunningIds
+                context?.let { downloadViewModel.updateHeaderList(it) }
             }
+            updateLists()
         }
 
         observe(downloadViewModel.selectedBytes) {
@@ -181,8 +210,7 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
 
         observeNullable(downloadViewModel.selectedItemIds) { selection ->
             val isMultiDeleteState = selection != null
-            val adapter = binding.downloadList.adapter as? DownloadAdapter
-            adapter?.setIsMultiDeleteState(isMultiDeleteState)
+            adapter.setIsMultiDeleteState(isMultiDeleteState)
             binding.downloadDeleteAppbar.isVisible = isMultiDeleteState
             binding.downloadAppbar.isGone = isMultiDeleteState
 
@@ -204,30 +232,14 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
             } else binding.btnToggleAll.setText(R.string.select_all)
         }
 
-        val adapter = DownloadAdapter(
-            { click -> handleItemClick(click) },
-            { click ->
-                if (click.action == DOWNLOAD_ACTION_DELETE_FILE) {
-                    context?.let { ctx ->
-                        downloadViewModel.handleSingleDelete(ctx, click.data.id)
-                    }
-                } else handleDownloadClick(click)
-            },
-            { itemId, isChecked ->
-                if (isChecked) {
-                    downloadViewModel.addSelected(itemId)
-                } else downloadViewModel.removeSelected(itemId)
-            }
-        )
-
         binding.downloadList.apply {
             setHasFixedSize(true)
             setItemViewCacheSize(20)
-            this.adapter = adapter
+            this.adapter = ConcatAdapter(activeAdapter, adapter)
             setLinearListLayout(
                 isHorizontal = false,
                 nextRight = FOCUS_SELF,
-                nextDown = R.id.download_queue_button,
+                nextDown = FOCUS_SELF,
             )
         }
 
@@ -241,9 +253,8 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
                 setOnClickListener { showStreamInputDialog(it.context) }
             }
 
-            downloadQueueButton.setOnClickListener {
-                activity?.navigate(R.id.action_navigation_global_to_navigation_download_queue)
-            }
+            // Queue rows now live at the top of the main list.
+            downloadQueueButton.isGone = true
 
             downloadStreamButtonTv.isFocusableInTouchMode = isLayout(TV)
             downloadAppbar.isFocusableInTouchMode = isLayout(TV)

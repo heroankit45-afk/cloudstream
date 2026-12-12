@@ -36,6 +36,8 @@ class AppSettings internal constructor(
 
 class PluginPreferences(preferences: PreferenceStore) {
     val autoUpdate = preferences.getBoolean("auto_update_plugins", true)
+    val blockPopups = preferences.getBoolean("extension_popup_blocking_key", true)
+    val blockedPopupExtensions = preferences.getStringSet("blocked_popup_extension_paths", emptySet())
     /** Not used anymore, as a user should never auto install all plugins in a repository */
     val autoDownload = preferences.getInt("auto_download_plugins_key2", 0)
 }
@@ -46,7 +48,7 @@ class BackupPreferences(preferences: PreferenceStore) {
     val visualPath = preferences.getString("backup_dir_key")
 }
 class UpdatePreferences(preferences: PreferenceStore) {
-    val apkInstaller = preferences.getInt("apk_installer_key",1)
+    val apkInstaller = preferences.getInt("apk_installer_key", 1)
     val showAppUpdates = preferences.getBoolean("auto_update", true)
     // Node id for this update
     val skipUpdate = preferences.getString("skip_update_key", "")
@@ -66,7 +68,7 @@ class UIPreferences(preferences: PreferenceStore) {
         "primary_color_key", "Normal"
     )
     val theme = preferences.getString(
-        "app_theme_key", "AmoledLight"
+        "app_theme_key", "System"
     )
     val layout = preferences.getInt(
         "app_layout_key", -1
@@ -122,11 +124,6 @@ class UIPreferences(preferences: PreferenceStore) {
     val showClock = preferences.getBoolean(
         "tv_layout_clock_key", false
     )
-
-    val randomButtonEnabled = preferences.getBoolean(
-        "random_button_key", false
-    )
-
     val confirmExit = preferences.getInt(
         "confirm_exit_key", -1
     )
@@ -139,8 +136,11 @@ class UIPreferences(preferences: PreferenceStore) {
 
 class ProviderPreferences(preferences: PreferenceStore) {
     companion object {
-        private val defaultPreferredMedia =
-            TvType.entries.filter { it != TvType.NSFW }.map { it.ordinal.toString() }.toSet()
+        private val defaultPreferredMedia = setOf(
+            TvType.Movie,
+            TvType.TvSeries,
+            TvType.Live,
+        ).map { it.ordinal.toString() }.toSet()
         private val defaultDub = DubStatus.entries.map { it.name }.toSet()
     }
 
@@ -170,6 +170,8 @@ enum class SoftwareDecoding {
 
 class PlayerPreferences(preferences: PreferenceStore) {
     val episodeSync = preferences.getBoolean("episode_sync_enabled_key", true)
+    val videoQualityWifi = preferences.getInt("quality_pref_key", Int.MAX_VALUE)
+    val videoQualityMobile = preferences.getInt("quality_pref_mobile_data_key", Int.MAX_VALUE)
     val defaultPlayer = preferences.getString("player_default_key", "")
     val limitPlayerTitle = preferences.getInt("prefer_limit_title_key", 0)
     val hidePlayerControlNames = preferences.getBoolean("hide_player_control_names_key", false)
@@ -205,10 +207,17 @@ class PlayerPreferences(preferences: PreferenceStore) {
     val tvSeekOnTime = preferences.getInt("android_tv_interface_on_seek_key", 10)
     val tvSeekOffTime = preferences.getInt("android_tv_interface_off_seek_key", 10)
     val tunneledPlayback = preferences.getBoolean("player_tunneled_playback", false)
+
+    /**
+     * When false, a freshly started video does not auto-select any subtitle track.
+     * Subtitles can still be turned on manually from the player; the last manual
+     * choice is remembered for the next videos.
+     */
+    val subtitlesEnabledByDefault = preferences.getBoolean("subtitles_enabled_by_default_key", false)
 }
 
 class GeneralPreferences(preferences: PreferenceStore) {
-    val locale = preferences.getString("app_locale", "")
+    val locale = preferences.getString("app_locale", "en")
     val bananas = preferences.getInt("benene_count", 0)
     val parallelDownloads = preferences.getInt("download_parallel_key", 3)
     val concurrentConnections = preferences.getInt("download_concurrent_key", 3)
