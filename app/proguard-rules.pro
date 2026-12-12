@@ -114,3 +114,8 @@
 -dontwarn javax.script.**
 -dontwarn org.mozilla.javascript.**
 -keep class org.mozilla.javascript.** { *; }
+
+# Ktor's optional desktop debugger detection references management APIs that
+# Android does not provide. This is not used by the Android app.
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.management.RuntimeMXBean
